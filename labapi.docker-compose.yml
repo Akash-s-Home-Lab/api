@@ -1,0 +1,26 @@
+services:
+  labapi:
+    build: .
+    container_name: labapi
+    restart: unless-stopped
+    ports:
+      - "5012:8080"
+    environment:
+      - TZ=Asia/Kolkata
+      - API_KEY=${LABAPI_API_KEY}
+      - PGHOST=${LABAPI_POSTGRES_HOST}
+      - PGPORT=${LABAPI_POSTGRES_PORT}
+      - PGUSER=${LABAPI_POSTGRES_USERNAME}
+      - PGPASSWORD=${LABAPI_POSTGRES_PASSWORD}
+      - PGDATABASE=${LABAPI_POSTGRES_DB}
+      - PB_URL=${LABAPI_POCKETBASE_URL}
+      - PB_TOKEN=${LABAPI_POCKETBASE_TOKEN:-}
+    networks:
+      - database-access
+      - cloudflared_access
+
+networks:
+  database-access:
+    external: true
+  cloudflared_access:
+    external: true
