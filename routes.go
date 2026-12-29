@@ -26,6 +26,7 @@ type Note struct {
 
 func routes(m *http.ServeMux) {
 	transactionRoutes(m)
+	tapoRoutes(m)
 
 	// Postgres
 	m.HandleFunc("GET /notes", listNotes)

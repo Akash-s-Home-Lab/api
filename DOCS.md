@@ -1,0 +1,158 @@
+# API Docs
+
+Base URL: `http://<host>:5012` (container listens on `:8080`).
+
+## Auth
+
+All routes except `GET /health` require:
+
+```
+Authorization: Bearer <API_KEY>
+```
+
+Missing or invalid token returns `401 {"error":"Unauthorized"}`. Request bodies are capped at 1 MB.
+
+---
+
+## Health
+
+### `GET /health`
+
+No auth required. Pings Postgres and PocketBase (`/api/health`).
+
+- **200**: `{"postgres": true, "pocketbase": true}`
+- **503**: `{"postgres": <bool>, "pocketbase": <bool>}` (if either is down)
+
+---
+
+## Notes (Postgres)
+
+Backed by `labapi_notes` table.
+
+### `GET /notes`
+
+Returns up to 50 most recent notes (`ORDER BY id DESC`).
+
+- **200**: `[{"id": 1, "text": "...", "created": "2026-01-01T00:00:00Z"}]`
+
+### `POST /notes`
+
+Body:
+```json
+{"text": "some note"}
+```
+`text` must be non-empty after trimming.
+
+- **201**: `{"id": 1, "text": "some note", "created": "2026-01-01T00:00:00Z"}`
+- **400**: `{"error": "text is required"}`
+
+---
+
+## Notes (PocketBase)
+
+Proxies to PocketBase `notes` collection.
+
+### `GET /pb/notes`
+
+Proxies `GET /api/collections/notes/records?perPage=50`.
+
+### `POST /pb/notes`
+
+Body:
+```json
+{"text": "some note"}
+```
+Validates `text` is non-empty, then proxies `POST /api/collections/notes/records`.
+
+- **400**: `{"error": "text is required"}`
+
+---
+
+## Sleep (PocketBase)
+
+Proxies to PocketBase `sleep` collection.
+
+### `GET /pb/sleep`
+
+Proxies `GET /api/collections/sleep/records?perPage=50`.
+
+### `POST /pb/sleep`
+
+Body:
+```json
+{
+  "fell_asleep_at": "2026-01-01T23:00:00+05:30",
+  "woke_up_at": "2026-01-02T07:00:00+05:30",
+  "type": "night",
+  "quality": 4.5,
+  "natural": true
+}
+```
+Validation:
+- `fell_asleep_at`, `woke_up_at`: valid RFC3339 datetimes; `woke_up_at` must not be before `fell_asleep_at`
+- `type`: `"day"` or `"night"`
+- `quality`: required number (`float64`)
+- `natural`: required boolean
+
+Proxies `POST /api/collections/sleep/records` on success. Returns `400` on validation failure.
+
+---
+
+## Transactions (PocketBase)
+
+Reads/updates PocketBase `transactions` collection (overridable via `PB_COLLECTION` env var).
+
+### `GET /transactions/today`
+
+Returns all transactions created today in IST (`UTC+05:30`), newest first.
+
+- **200**:
+```json
+{
+  "transactions": [
+    {
+      "id": "abc123",
+      "amount": 250,
+      "type": "debit",
+      "merchant": "Coffee",
+      "account": "HDFC",
+      "time": "2026-01-01T10:00:00.000Z",
+      "logged": false
+    }
+  ]
+}
+```
+
+### `GET /transactions/pending`
+
+Returns all transactions where `hide = false`, newest first. Same response shape as `/transactions/today`.
+
+### `POST /transactions/{id}/log`
+
+Marks a transaction as logged (`{"hide": true}`) via `PATCH` to PocketBase. `{id}` must match `^[A-Za-z0-9_-]+$`.
+
+- **400**: `{"error": "bad id"}`
+
+---
+
+## Tapo Smart Plug
+
+Controls a TP-Link Tapo smart plug over the local network (KLAP protocol).
+
+Required env vars: `TAPO_IP`, `TAPO_EMAIL`, `TAPO_PASSWORD` (mapped from `LABAPI_TAPO_IP`, `LABAPI_TAPO_EMAIL`, `LABAPI_TAPO_PASSWORD` in `labapi.docker-compose.yml`).
+
+### `POST /tapo/on`
+
+Turns the smart plug on.
+
+- **200**: `{"status": "on"}`
+- **502**: `{"error": "Bad Gateway"}` (device unreachable or auth failed)
+- **503**: `{"error": "Service Unavailable"}` (env vars not set)
+
+### `POST /tapo/off`
+
+Turns the smart plug off.
+
+- **200**: `{"status": "off"}`
+- **502**: `{"error": "Bad Gateway"}` (device unreachable or auth failed)
+- **503**: `{"error": "Service Unavailable"}` (env vars not set)

@@ -15,6 +15,9 @@ services:
       - PGDATABASE=${LABAPI_POSTGRES_DB}
       - PB_URL=${LABAPI_POCKETBASE_URL}
       - PB_TOKEN=${LABAPI_POCKETBASE_TOKEN:-}
+      - TAPO_IP=${LABAPI_TAPO_IP:-}
+      - TAPO_EMAIL=${LABAPI_TAPO_EMAIL:-}
+      - TAPO_PASSWORD=${LABAPI_TAPO_PASSWORD:-}
     networks:
       - database-access
       - cloudflared_access
