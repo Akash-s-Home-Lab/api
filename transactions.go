@@ -88,12 +88,14 @@ func fetch(ctx context.Context, filter string) ([]Tx, error) {
 	}
 }
 
-func list(w http.ResponseWriter, r *http.Request, filter string) {
+func list(w http.ResponseWriter, r *http.Request, event, filter string) {
 	txs, err := fetch(r.Context(), filter)
 	if err != nil {
+		auditLog("transactions", "transactions.error", "error", "failure", "Transactions query failed", "labapi", map[string]string{"event": event, "error": err.Error()})
 		fail(w, 502, err)
 		return
 	}
+	auditLog("transactions", event, "info", "success", "Transactions API executed", "labapi", map[string]int{"count": len(txs)})
 	reply(w, 200, map[string]any{"transactions": txs})
 }
 
@@ -102,10 +104,10 @@ func transactionRoutes(m *http.ServeMux) {
 		y, mo, d := time.Now().In(ist).Date()
 		start := time.Date(y, mo, d, 0, 0, 0, 0, ist).UTC()
 		const f = "2006-01-02 15:04:05.000Z"
-		list(w, r, fmt.Sprintf("created >= '%s' && created < '%s'", start.Format(f), start.Add(24*time.Hour).Format(f)))
+		list(w, r, "transactions.today", fmt.Sprintf("created >= '%s' && created < '%s'", start.Format(f), start.Add(24*time.Hour).Format(f)))
 	})
 	m.HandleFunc("GET /transactions/pending", func(w http.ResponseWriter, r *http.Request) {
-		list(w, r, "hide = false")
+		list(w, r, "transactions.pending", "hide = false")
 	})
 	m.HandleFunc("POST /transactions/{id}/log", func(w http.ResponseWriter, r *http.Request) {
 		id := r.PathValue("id")
@@ -113,6 +115,7 @@ func transactionRoutes(m *http.ServeMux) {
 			reply(w, 400, map[string]string{"error": "bad id"})
 			return
 		}
+		auditLog("transactions", "transactions.log", "info", "success", "Transaction marked as logged", "labapi", map[string]string{"id": id})
 		pb(w, r, "PATCH", records()+"/"+id, strings.NewReader(`{"hide":true}`))
 	})
 }

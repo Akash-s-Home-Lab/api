@@ -143,11 +143,60 @@ Required env vars: `TAPO_IP`, `TAPO_EMAIL`, `TAPO_PASSWORD` (mapped from `LABAPI
 
 ### `POST /tapo/on`
 
-Turns the smart plug on.
+Turns the smart plug on (and sends a Discord notification if `DISCORD_WEBHOOK_URL` is configured).
 
 - **200**: `{"status": "on"}`
 - **502**: `{"error": "Bad Gateway"}` (device unreachable or auth failed)
 - **503**: `{"error": "Service Unavailable"}` (env vars not set)
+
+### `POST /tapo/off`
+
+Turns the smart plug off (and sends a Discord notification if `DISCORD_WEBHOOK_URL` is configured).
+
+- **200**: `{"status": "off"}`
+- **502**: `{"error": "Bad Gateway"}` (device unreachable or auth failed)
+- **503**: `{"error": "Service Unavailable"}` (env vars not set)
+
+---
+
+## Discord Webhook
+
+Forwards a Discord webhook payload to `DISCORD_WEBHOOK_URL` (mapped from `LABAPI_DISCORD_WEBHOOK_URL` in `labapi.docker-compose.yml`).
+
+### `POST /discord`
+
+Body: standard Discord webhook JSON (`content` or `embeds` required; optional `username`, `avatar_url`, `tts`, etc. passed through as-is).
+
+- **200**: `{"status": "sent"}`
+- **400**: `{"error": "content or embeds is required"}` or `{"error": "invalid json"}`
+- **502**: `{"error": "discord webhook failed"}`
+- **503**: `{"error": "Service Unavailable"}` (`DISCORD_WEBHOOK_URL` not set)
+
+---
+
+## Audit Log (PocketBase)
+
+Reads/writes the PocketBase `audit` collection (overridable via `PB_AUDIT_COLLECTION` env var). Collection schema is in `pocketbase-audit-collection.json`.
+
+### `GET /audit`
+
+Returns recent audit records (`sort=-created`, `perPage=50`). Supports `page`, `perPage`, and `filter` query parameters.
+
+### `POST /audit`
+
+Body:
+```json
+{
+  "source": "host",
+  "event": "nvme.critical_error",
+  "level": "critical",
+  "status": "failure",
+  "message": "NVMe /dev/nvme0n1 reported a critical warning",
+  "actor": "smartd",
+  "details": {"device": "/dev/nvme0n1", "temperature": 78}
+}
+```
+Required: `source`, `event`, `message`. Optional: `level` (`info`|`warn`|`error`|`critical`, default `info`), `status` (`success`|`failure`), `actor`, `details` (arbitrary JSON).
 
 ### `POST /tapo/off`
 
