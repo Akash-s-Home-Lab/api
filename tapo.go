@@ -4,8 +4,6 @@ import (
 	"errors"
 	"net/http"
 	"os"
-
-	"github.com/achetronic/tapogo/pkg/tapogo"
 )
 
 func tapoRoutes(m *http.ServeMux) {
@@ -31,7 +29,7 @@ func tapoPower(w http.ResponseWriter, on bool) {
 		return
 	}
 
-	client, err := tapogo.NewTapo(ip, email, password, &tapogo.TapoOptions{})
+	client, err := connectTapo(ip, email, password)
 	if err != nil {
 		auditLog("tapo", "tapo.error", "error", "failure", "Failed to connect to Tapo smart plug", "labapi", map[string]string{"action": action, "error": err.Error()})
 		fail(w, 502, err)

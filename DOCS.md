@@ -141,6 +141,10 @@ Controls a TP-Link Tapo smart plug over the local network (KLAP protocol).
 
 Required env vars: `TAPO_IP`, `TAPO_EMAIL`, `TAPO_PASSWORD` (mapped from `LABAPI_TAPO_IP`, `LABAPI_TAPO_EMAIL`, `LABAPI_TAPO_PASSWORD` in `labapi.docker-compose.yml`).
 
+`TAPO_IP` is only where the API looks first. If the plug is not there (the router gave it a new IP), the API scans the same `/24` network, finds the plug and remembers the new address until restart.
+
+Optional: `TAPO_MAC` (from `LABAPI_TAPO_MAC`), the plug's MAC address. Set it if you have more than one Tapo plug; without it the API refuses to pick between them.
+
 ### `POST /tapo/on`
 
 Turns the smart plug on (and sends a Discord notification if `DISCORD_WEBHOOK_URL` is configured).
