@@ -8,8 +8,10 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -70,29 +72,53 @@ func sendDiscordWebhook(w http.ResponseWriter, r *http.Request) {
 	reply(w, 200, map[string]string{"status": "sent"})
 }
 
-func notifyDiscordAsync(content string) {
+// notifyDiscord only logs its own failures. It must never report them through
+// Discord again, or one outage would loop.
+func notifyDiscord(content string) {
 	webhookURL := strings.TrimSpace(os.Getenv("DISCORD_WEBHOOK_URL"))
 	if webhookURL == "" {
 		return
 	}
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		b, _ := json.Marshal(map[string]string{"content": content})
-		req, err := http.NewRequestWithContext(ctx, "POST", webhookURL, bytes.NewReader(b))
-		if err != nil {
-			log.Printf("discord notify build error: %v", err)
-			return
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	b, _ := json.Marshal(map[string]string{"content": content})
+	req, err := http.NewRequestWithContext(ctx, "POST", webhookURL, bytes.NewReader(b))
+	if err != nil {
+		log.Println("discord notify: could not build request")
+		return
+	}
+	req.Header.Set("Content-Type", "application/json")
+	res, err := hc.Do(req)
+	if err != nil {
+		// a *url.Error repeats the secret webhook URL, so log only its cause
+		var ue *url.Error
+		if errors.As(err, &ue) {
+			err = ue.Err
 		}
-		req.Header.Set("Content-Type", "application/json")
-		res, err := hc.Do(req)
-		if err != nil {
-			log.Printf("discord notify error: %v", err)
-			return
-		}
-		defer res.Body.Close()
-		if res.StatusCode < 200 || res.StatusCode >= 300 {
-			log.Printf("discord notify status: %d", res.StatusCode)
-		}
-	}()
+		log.Printf("discord notify error: %v", err)
+		return
+	}
+	defer res.Body.Close()
+	if res.StatusCode < 200 || res.StatusCode >= 300 {
+		log.Printf("discord notify status: %d", res.StatusCode)
+	}
+}
+
+var (
+	notifyMu   sync.Mutex
+	notifiedAt = map[string]time.Time{}
+)
+
+// notifyDiscordOnce skips a message whose key was sent in the last 30 minutes,
+// because Grafana repeats a call every few minutes until the battery recovers
+func notifyDiscordOnce(key, content string) {
+	notifyMu.Lock()
+	recent := time.Since(notifiedAt[key]) < 30*time.Minute
+	if !recent {
+		notifiedAt[key] = time.Now()
+	}
+	notifyMu.Unlock()
+	if !recent {
+		notifyDiscord(content)
+	}
 }

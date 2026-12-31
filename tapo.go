@@ -2,8 +2,12 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"os"
+	"strings"
+
+	"github.com/achetronic/tapogo/api/types"
 )
 
 func tapoRoutes(m *http.ServeMux) {
@@ -16,47 +20,46 @@ func tapoRoutes(m *http.ServeMux) {
 }
 
 func tapoPower(w http.ResponseWriter, on bool) {
-	action := "off"
+	action, announce := "off", "🔋 Battery full: turning the Tapo plug **OFF**."
 	if on {
-		action = "on"
+		action, announce = "on", "🔌 Battery low: turning the Tapo plug **ON**."
 	}
+	failed := func(code int, what string, err error) {
+		auditLog("tapo", "tapo.error", "error", "failure", what, "labapi", map[string]string{"action": action, "error": err.Error()})
+		notifyDiscordOnce("failed-"+action, fmt.Sprintf("⚠️ Could not turn the Tapo plug %s. %s: %v", strings.ToUpper(action), what, err))
+		fail(w, code, err)
+	}
+
 	ip := os.Getenv("TAPO_IP")
 	email := os.Getenv("TAPO_EMAIL")
 	password := os.Getenv("TAPO_PASSWORD")
 	if ip == "" || email == "" || password == "" {
-		auditLog("tapo", "tapo.error", "error", "failure", "Tapo credentials not configured", "labapi", map[string]string{"action": action})
-		fail(w, 503, errors.New("tapo credentials not configured (TAPO_IP, TAPO_EMAIL, TAPO_PASSWORD)"))
+		failed(503, "Tapo credentials not configured", errors.New("set TAPO_IP, TAPO_EMAIL and TAPO_PASSWORD"))
 		return
 	}
+
+	notifyDiscordOnce(action, announce)
 
 	client, err := connectTapo(ip, email, password)
 	if err != nil {
-		auditLog("tapo", "tapo.error", "error", "failure", "Failed to connect to Tapo smart plug", "labapi", map[string]string{"action": action, "error": err.Error()})
-		fail(w, 502, err)
+		failed(502, "Failed to connect to Tapo smart plug", err)
 		return
 	}
 
-	var status string
+	var res *types.ResponseSpec
 	if on {
-		_, err = client.TurnOn()
-		status = "on"
+		res, err = client.TurnOn()
 	} else {
-		_, err = client.TurnOff()
-		status = "off"
+		res, err = client.TurnOff()
+	}
+	if err == nil && (res == nil || res.ErrorCode != 0) {
+		err = errors.New("the plug rejected the command")
 	}
 	if err != nil {
-		auditLog("tapo", "tapo.error", "error", "failure", "Tapo command failed", "labapi", map[string]string{"action": action, "error": err.Error()})
-		fail(w, 502, err)
+		failed(502, "Tapo command failed", err)
 		return
 	}
 
-	if on {
-		auditLog("tapo", "tapo.on", "info", "success", "Tapo smart plug turned ON", "labapi", nil)
-		notifyDiscordAsync("🔌 **Tapo Smart Plug turned ON**\nBattery fell below 15% — charging started.")
-	} else {
-		auditLog("tapo", "tapo.off", "info", "success", "Tapo smart plug turned OFF", "labapi", nil)
-		notifyDiscordAsync("🔋 **Tapo Smart Plug turned OFF**\nBattery reached 100% — charging stopped.")
-	}
-
-	reply(w, 200, map[string]string{"status": status})
+	auditLog("tapo", "tapo."+action, "info", "success", "Tapo smart plug turned "+strings.ToUpper(action), "labapi", nil)
+	reply(w, 200, map[string]string{"status": action})
 }

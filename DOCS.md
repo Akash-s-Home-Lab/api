@@ -147,7 +147,7 @@ Optional: `TAPO_MAC` (from `LABAPI_TAPO_MAC`), the plug's MAC address. Set it if
 
 ### `POST /tapo/on`
 
-Turns the smart plug on (and sends a Discord notification if `DISCORD_WEBHOOK_URL` is configured).
+Announces on Discord (if `DISCORD_WEBHOOK_URL` is configured), then turns the smart plug on. Failures are reported on Discord too. The same message is sent at most once per 30 minutes. Grafana calls this when the battery is below 15% and unplugged.
 
 - **200**: `{"status": "on"}`
 - **502**: `{"error": "Bad Gateway"}` (device unreachable or auth failed)
@@ -155,7 +155,7 @@ Turns the smart plug on (and sends a Discord notification if `DISCORD_WEBHOOK_UR
 
 ### `POST /tapo/off`
 
-Turns the smart plug off (and sends a Discord notification if `DISCORD_WEBHOOK_URL` is configured).
+Same as `/tapo/on`, but turns the plug off. Grafana calls this when the battery is full and plugged in.
 
 - **200**: `{"status": "off"}`
 - **502**: `{"error": "Bad Gateway"}` (device unreachable or auth failed)
